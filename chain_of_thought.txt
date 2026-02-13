@@ -1,0 +1,221 @@
+**[section_01]**
+Interpreting the objects and required outputs precisely (without discussing solution methods)
+
+**[atomic_01_01]**
+We are given an undirected connected graph with $n$ vertices and $n-1$ edges, and it is guaranteed to be a tree. This implies there are no cycles and there is exactly one simple path between any two vertices. Each vertex $i$ stores a positive integer value $c_i$.
+
+**[atomic_01_02]**
+We must choose a set of edges such that no two chosen edges share an endpoint. In other words, each vertex can participate in at most one chosen edge. This is exactly the definition of a matching, and it is the core feasibility constraint.
+
+**[atomic_01_03]**
+An edge $(u,v)$ is eligible to be chosen only if it is “stable”, meaning $c_u + c_v$ is a power of two. The allowed values are of the form $2^k$ for integers $k \ge 0$, i.e., $1,2,4,8,\dots$. Since $c_i \ge 1$, all actual sums satisfy $c_u+c_v \ge 2$, but the definition still uses the full power-of-two set.
+
+**[atomic_01_04]**
+We need to output:
+- $M$: the maximum number of stable edges that can be chosen while respecting the matching constraint.
+- $W$: the number of distinct edge sets achieving size exactly $M$, taken modulo $10^9+7$.
+Two plans are different if they differ by at least one selected edge.
+
+**[atomic_01_05]**
+The result depends on both structure and values: the tree topology dictates which edges exist, while the stability rule filters which edges are even usable. The counting requirement $W$ means we must consider all maximum solutions, not just find one optimal set.
+
+---
+
+**[section_02]**
+Creating edge-case and stress-case tests to validate interpretation and counting (without discussing how to solve)
+
+**[atomic_02_01]**
+Minimum size: $n=1$ has no edges at all. The maximum number of chosen edges must be $M=0$. There is exactly one valid plan (choose nothing), so $W=1$. This confirms that the empty set is considered a valid choice and is counted once.
+
+**[atomic_02_02]**
+Single-edge tree: $n=2$ with edge $(1,2)$. If $c_1+c_2$ is a power of two, then the unique stable matching has size $1$, so $(M,W)=(1,1)$. Otherwise no edges are usable, so $(M,W)=(0,1)$. This isolates the “stability” rule and the uniqueness of choices on a single edge.
+
+**[atomic_02_03]**
+Star topology: one center connected to many leaves. Even if many edges are stable, at most one can be chosen because all those edges share the center. This is important for verifying the “no shared endpoints” restriction in a setting where stability might allow many competing choices.
+
+**[atomic_02_04]**
+Path topology: $1-2-3-\dots-n$. This structure can create many competing matchings even without the stability constraint, and stability can further restrict which edges are selectable. It is useful for verifying that selections on adjacent edges are never simultaneously allowed.
+
+**[atomic_02_05]**
+No stable edges: choose values so that for every tree edge $(u,v)$, $c_u+c_v$ is not a power of two. Then necessarily $M=0$ and $W=1$. This confirms that when nothing is selectable, there is still exactly one optimal plan (selecting no edges).
+
+**[atomic_02_06]**
+Multiple optimal plans: construct a node with two children such that both incident edges are stable, but they conflict because they share the parent. Then $M=1$ but $W=2$ because either edge can be chosen. This validates that the output counts distinct optimal edge sets, not just the maximum size.
+
+**[atomic_02_07]**
+Large counting growth: build instances with multiple independent regions (subtrees) where choices multiply. This can make $W$ extremely large, so tests should ensure results are reduced modulo $10^9+7$ and remain consistent under repeated combinations of independent choices.
+
+---
+
+**[section_03]**
+Implementing brute force subset enumeration to establish a baseline and reveal infeasibility
+
+**[atomic_03_01]**
+The most direct method is to enumerate every subset of the $n-1$ edges as a candidate plan. For each subset, we verify (1) every chosen edge is stable and (2) no vertex appears in more than one chosen edge. If valid, we compute the subset size and keep track of the largest size $M$ and the number of subsets achieving it.
+
+**[atomic_03_02]**
+Validity checking can be done by maintaining an array marking whether a vertex has already been used by a chosen edge. When scanning the chosen edges, if either endpoint is already marked, the subset violates the matching rule. Stability can be checked edge-by-edge by testing whether $c_u+c_v$ is a power of two.
+
+**[atomic_03_03]**
+There are $2^{n-1}$ subsets of edges. Even if validation were optimized, this enumeration dominates the runtime. A rough bound is $O(2^{n} \cdot n)$ time if we scan edges and track used vertices, with $O(n)$ memory for bookkeeping.
+
+**[atomic_03_04]**
+This fails immediately for the constraints: at $n=50$, $2^{49}$ is already too large; at $n=2 \cdot 10^5$ it is impossible. The approach is only helpful for sanity-checking tiny instances, not as a scalable solution.
+
+**[atomic_03_05]**
+The brute-force failure highlights what must change: we need to avoid enumerating combinations entirely and exploit the special structure of a tree to compute both the maximum size and the number of optimal solutions.
+
+---
+
+**[section_04]**
+Trying a general maximum matching algorithm and identifying scaling and counting barriers
+
+**[atomic_04_01]**
+A seemingly more sophisticated idea is to keep only the stable edges and then compute a maximum matching size using a general-graph maximum matching algorithm such as Edmonds’ blossom algorithm.
+
+**[atomic_04_02]**
+In terms of complexity, blossom-based methods are commonly analyzed around $O(n^3)$ for general graphs. Even though our graph is sparse ($m=n-1$), the worst-case behavior and constant factors make $O(n^3)$ completely infeasible for $n=2 \cdot 10^5$.
+
+**[atomic_04_03]**
+Beyond finding $M$, we must compute $W$, the number of maximum matchings. General maximum matching algorithms typically return one maximum matching, not the count of all maximum matchings. Counting maximum matchings in general graphs is a significantly harder combinational problem than merely finding one.
+
+**[atomic_04_04]**
+This approach also ignores that the underlying graph is a tree. Trees have no cycles, which often makes both optimization and counting dramatically simpler. Using a general-graph tool pays for capabilities (handling cycles, blossoms) that are unnecessary here.
+
+**[atomic_04_05]**
+So while this attempt improves from exponential time to polynomial time ($O(n^3)$), it still fails for the input scale and does not naturally provide the required count $W$. A next attempt must explicitly leverage the tree property.
+
+---
+
+**[section_05]**
+Building a tree DP but combining children too slowly, leading to a quadratic worst case
+
+**[atomic_05_01]**
+Rooting the tree at an arbitrary node (e.g., $1$) turns it into a parent-child hierarchy. This makes it natural to describe “subproblems” as subtrees and to combine results from children into a result for the parent.
+
+**[atomic_05_02]**
+A natural state distinction is whether a node is already matched to its parent or not, because that directly controls whether the node is allowed to match with any of its children. This leads to two states per node:
+- State 0: the node is not matched to its parent.
+- State 1: the node is matched to its parent.
+
+**[atomic_05_03]**
+When a node is in State 1, it cannot match any child, so each child is effectively forced into the condition “not matched upward to this node”. This makes the combination across children straightforward: sizes add and the number of ways multiplies.
+
+**[atomic_05_04]**
+When a node is in State 0, it may match to at most one child (matching constraint) and only along a stable edge (power-of-two sum constraint). A direct but naive way to handle this is:
+- First compute the total assuming it matches to no child.
+- Then, for each stable child $u$, recompute the total matching size and ways if the edge to $u$ is chosen (which forces a different condition on $u$).
+
+**[atomic_05_05]**
+The bottleneck is recomputing “all other children” repeatedly. If for each child $u$ we iterate over all children again to rebuild the total excluding $u$, the time at a node becomes $O(\deg(v)^2)$.
+
+**[atomic_05_06]**
+Summed over all nodes, this yields $O\left(\sum_v \deg(v)^2\right)$ time, which is $O(n^2)$ in the worst case (for example, a star where one node has degree $n-1$). With $n=2 \cdot 10^5$, this is still too slow, so the child-combination step must be improved.
+
+---
+
+**[section_06]**
+Optimizing the tree DP to linear time by avoiding repeated recomputation and handling ties correctly
+
+**[atomic_06_01]**
+To eliminate the quadratic behavior, we keep the same two-state DP idea but restructure how child contributions are aggregated. For each node $v$, we compute a baseline over its children:
+$$
+\text{baseSize} = \sum_{u \in \text{children}(v)} dp0[u], \quad
+\text{baseWays} = \prod_{u \in \text{children}(v)} ways0[u] \bmod MOD,
+$$
+where $MOD = 10^9+7$. This corresponds to the choice “$v$ matches to no child”.
+
+**[atomic_06_02]**
+If $v$ is matched to its parent (State 1), then $v$ cannot match any child. Therefore the best internal matching in $v$’s subtree is exactly the baseline:
+$$
+dp1[v] = \text{baseSize}, \quad ways1[v] = \text{baseWays}.
+$$
+A key convention is that $dp1[v]$ does not count the edge to the parent; that edge is accounted for by the parent’s decision.
+
+**[atomic_06_03]**
+If $v$ is not matched to its parent (State 0), there are two categories of choices:
+- Choose no child: value $(\text{baseSize}, \text{baseWays})$.
+- Choose exactly one child $u$ such that $(v,u)$ is stable, gaining $1$ edge and switching $u$ into the “matched to parent” condition:
+$$
+\text{candSize} = \text{baseSize} + 1 + dp1[u] - dp0[u].
+$$
+This works because only child $u$ changes its internal constraint; all other children remain in the same condition as the baseline.
+
+**[atomic_06_04]**
+The counting for “choose child $u$” requires:
+$$
+\text{candWays} = ways1[u] \cdot \prod_{x \in \text{children}(v),\, x \ne u} ways0[x] \pmod{MOD}.
+$$
+If we compute the product over “all children except $u$” by scanning children each time, we fall back to $O(\deg(v)^2)$. So we need constant-time exclusion queries after linear preprocessing.
+
+**[atomic_06_05]**
+Prefix and suffix products provide the needed optimization without modular division:
+Let children be in an array $ch[0 \dots k-1]$.
+Define:
+$$
+pref[i] = \prod_{t=0}^{i-1} ways0[ch[t]], \quad
+suf[i] = \prod_{t=i}^{k-1} ways0[ch[t]].
+$$
+Then excluding $ch[i]$ is:
+$$
+\prod_{x \ne ch[i]} ways0[x] = pref[i] \cdot suf[i+1] \pmod{MOD}.
+$$
+This makes each candidate’s way count computable in $O(1)$ after $O(k)$ preprocessing.
+
+**[atomic_06_06]**
+To finalize $dp0[v]$ and $ways0[v]$, we compare all candidates:
+- Start with Option “match no child”.
+- For every stable child $u$, compute $(\text{candSize}, \text{candWays})$.
+- If $\text{candSize}$ is larger than the current best, replace the best.
+- If it ties, add ways:
+$$
+\text{bestWays} = (\text{bestWays} + \text{candWays}) \bmod MOD.
+$$
+This tie-handling is essential because different choices of the child to match can produce the same maximum size.
+
+**[atomic_06_07]**
+With this structure, each node is processed in $O(\deg(v))$ time: one pass for the baseline, one for prefix/suffix products, and one to evaluate candidates. Over the whole tree this totals $O(n)$ time, with $O(n)$ space for adjacency lists and DP arrays, strictly improving over the earlier $O(n^2)$ refinement.
+
+---
+
+**[section_07]**
+Hardening the final method with corner-case handling and implementation-level invariants
+
+**[atomic_07_01]**
+Deep trees (especially paths) can cause recursion depth issues in many environments when using recursive DFS. An iterative traversal that records a parent array and a node order allows processing in reverse order so that every node’s children are processed before the node itself, preserving the intended “subtree-first” dependency.
+
+**[atomic_07_02]**
+The stability predicate must be computed reliably for $c_u+c_v$ where $c_i \le 10^9$. Using 64-bit integers for sums avoids overflow concerns and keeps the power-of-two test safe. The power-of-two check is:
+$$
+x \text{ is power of two} \iff x > 0 \text{ and } (x \& (x-1)) = 0.
+$$
+
+**[atomic_07_03]**
+The meaning of each DP state must remain consistent:
+- State 0 at $v$: the best matching entirely inside $v$’s subtree given that $v$ is not matched to its parent.
+- State 1 at $v$: the best matching entirely inside $v$’s subtree given that $v$ is matched to its parent.
+Ensuring that State 1 excludes counting the parent edge prevents double counting and keeps the “+1 for choosing (v,u)” contribution localized to the decision point.
+
+**[atomic_07_04]**
+Leaf behavior is an important sanity check. A leaf has no children, so the baseline is $\text{baseSize}=0$ and $\text{baseWays}=1$. That implies:
+$$
+dp0[\text{leaf}] = 0, \quad ways0[\text{leaf}] = 1, \quad
+dp1[\text{leaf}] = 0, \quad ways1[\text{leaf}] = 1.
+$$
+This confirms that “doing nothing” in an empty subtree has exactly one way.
+
+**[atomic_07_05]**
+Cases where Option A (match no child) ties with some Option B (match a child) must be counted correctly. The correct interpretation is that these are different edge sets, so their ways must be summed. Missing this tie accumulation would undercount $W$ even when $M$ is correct.
+
+**[atomic_07_06]**
+All counting operations must be modulo $MOD=10^9+7$:
+- Multiply child ways into products modulo $MOD$.
+- Add candidate ways when sizes tie modulo $MOD$.
+This keeps values bounded and consistent with the output definition, especially in instances where choices in separate subtrees multiply to huge totals.
+
+**[atomic_07_07]**
+At the end, the root has no parent, so the applicable state is “root not matched to parent”. Therefore:
+$$
+M = dp0[1], \quad W = ways0[1] \bmod MOD.
+$$
+The final method is $O(n)$ time and $O(n)$ space, strictly improving upon the previous $O(n^2)$ tree DP attempt and earlier infeasible polynomial/exponential approaches.

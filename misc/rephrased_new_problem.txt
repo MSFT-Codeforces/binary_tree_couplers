@@ -1,0 +1,285 @@
+## Problem: The Conductor’s Binary Couplers
+
+In the floating city of Aerolith, an engineer maintains a network of **n signal pylons** connected by **n−1 sky-cables**. The cables form a **tree** (there is exactly one simple route between any two pylons).
+
+Each pylon `i` holds a crystal with **charge** `c_i` (a positive integer).
+
+The engineer may install **binary couplers** on some cables. Installing a coupler on cable `(u, v)` locks the two endpoint pylons together, meaning **neither `u` nor `v` can be used by any other coupler** (so chosen cables must form a matching).
+
+A coupler on `(u, v)` is **stable** iff:
+
+\[
+c_u + c_v \text{ is a power of two } (1,2,4,8,\dots)
+\]
+
+You must determine:
+
+1. `M` — the **maximum** number of stable couplers that can be installed at once.
+2. `W` — the **number of different optimal installation sets** (different sets of cables) that achieve `M`, modulo \(10^9+7\).
+
+Two plans are different if they select different sets of cables.
+
+---
+
+### Input Format
+- First line: integer `n` \((1 \le n \le 2 \cdot 10^5)\)
+- Second line: `n` integers `c1 c2 ... cn` \((1 \le c_i \le 10^9)\)
+- Next `n−1` lines: two integers `u v` — an undirected cable between pylons `u` and `v`
+
+It is guaranteed the graph is a tree.
+
+---
+
+### Output Format
+Print two integers:
+- `M` — the maximum number of stable couplers
+- `W` — the number of optimal plans modulo \(10^9+7\)
+
+---
+
+### Sample Tests
+
+#### Sample 1
+Input
+```
+1
+7
+```
+Output
+```
+0 1
+```
+
+#### Sample 2
+Input
+```
+3
+1 3 3
+1 2
+1 3
+```
+Output
+```
+1 2
+```
+
+#### Sample 3
+Input
+```
+4
+1 1 3 5
+1 2
+2 3
+3 4
+```
+Output
+```
+2 1
+```
+
+---
+
+## Editorial (How to Solve)
+
+This is a **maximum matching on a tree**, but only some edges are usable: an edge `(u,v)` is allowed if `c_u + c_v` is a power of two. We also need to **count** maximum matchings.
+
+### Key idea: Rooted tree DP with two states
+
+Root the tree at node `1`. For each node `v`, compute two values for its subtree:
+
+- `dp0[v]`: maximum number of couplers in the subtree of `v` **given that `v` is NOT coupled to its parent**.
+- `dp1[v]`: maximum number of couplers in the subtree of `v` **given that `v` IS coupled to its parent**.
+
+And the number of ways to achieve those maxima:
+
+- `ways0[v]`: number of optimal matchings for `dp0[v]` (mod MOD)
+- `ways1[v]`: number of optimal matchings for `dp1[v]` (mod MOD)
+
+Important convention: `dp1[v]`/`ways1[v]` **do not include** the parent edge itself; that edge is counted by the parent when it decides to couple with `v`.
+
+Let `children(v)` be `v`’s children in the rooted tree.
+
+---
+
+### Transition 1: `v` is coupled to its parent (`dp1[v]`)
+
+Then `v` cannot couple to any child, so each child must be in state `0`:
+
+\[
+dp1[v] = \sum_{u \in children(v)} dp0[u]
+\]
+\[
+ways1[v] = \prod_{u \in children(v)} ways0[u] \pmod{MOD}
+\]
+
+---
+
+### Transition 2: `v` is not coupled to its parent (`dp0[v]`)
+
+Now `v` may couple to **at most one** child (matching constraint), and only if the edge is stable.
+
+Let:
+- `base = Σ dp0[child]`
+- `baseWays = Π ways0[child]`
+
+**Option A: couple to no child**
+- value = `base`
+- ways = `baseWays`
+
+**Option B: couple to exactly one child `u`**, requiring `c_v + c_u` is a power of two.  
+If we choose `(v,u)`, then:
+- gain `+1` coupler for edge `(v,u)`
+- child `u` must switch from state `0` to state `1`
+
+So:
+\[
+cand = base + 1 + dp1[u] - dp0[u]
+\]
+
+Ways for this choice:
+\[
+ways = ways1[u] \cdot \prod_{x \in children(v),\, x \neq u} ways0[x]
+\]
+
+Take the maximum over Option A and all valid Option B choices; if multiple choices tie for best, **sum their ways**.
+
+---
+
+### Efficient product “all children except u”
+To compute \(\prod_{x \ne u} ways0[x]\) quickly, build prefix and suffix products over the children list:
+- `pref[i] = ways0[child0] * ... * ways0[child(i-1)]`
+- `suf[i]  = ways0[childi] * ... * ways0[child(k-1)]`
+
+Then excluding child `i`:
+\[
+pref[i] \cdot suf[i+1]
+\]
+
+Overall complexity is **O(n)** because each edge/child is processed a constant number of times.
+
+---
+
+### Final answer
+Root `1` has no parent, so:
+- `M = dp0[1]`
+- `W = ways0[1]`
+
+---
+
+## Reference Implementation (C++17)
+
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+static const long long MOD = 1000000007LL;
+
+static inline bool isPowerOfTwo(long long x) {
+    return x > 0 && (x & (x - 1)) == 0;
+}
+
+int main() {
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+
+    int n;
+    cin >> n;
+    vector<long long> c(n + 1);
+    for (int i = 1; i <= n; i++) cin >> c[i];
+
+    vector<vector<int>> adj(n + 1);
+    for (int i = 0; i < n - 1; i++) {
+        int u, v;
+        cin >> u >> v;
+        adj[u].push_back(v);
+        adj[v].push_back(u);
+    }
+
+    // Root the tree at 1 using iterative DFS to avoid recursion limits.
+    vector<int> parent(n + 1, 0);
+    vector<int> order;
+    order.reserve(n);
+
+    stack<int> st;
+    st.push(1);
+    parent[1] = -1;
+
+    while (!st.empty()) {
+        int v = st.top();
+        st.pop();
+        order.push_back(v);
+        for (int u : adj[v]) {
+            if (u == parent[v]) continue;
+            parent[u] = v;
+            st.push(u);
+        }
+    }
+
+    vector<int> dp0(n + 1, 0), dp1(n + 1, 0);
+    vector<long long> ways0(n + 1, 1), ways1(n + 1, 1);
+
+    // Process nodes in postorder (children before parent).
+    for (int idx = (int)order.size() - 1; idx >= 0; idx--) {
+        int v = order[idx];
+
+        // Collect children of v.
+        vector<int> children;
+        children.reserve(adj[v].size());
+        for (int u : adj[v]) {
+            if (parent[u] == v) children.push_back(u);
+        }
+
+        int baseSize = 0;
+        long long baseWays = 1;
+        for (int u : children) {
+            baseSize += dp0[u];
+            baseWays = (baseWays * ways0[u]) % MOD;
+        }
+
+        // State 1: v is already coupled to its parent -> cannot couple to children.
+        dp1[v] = baseSize;
+        ways1[v] = baseWays;
+
+        // State 0: v is free w.r.t parent -> may couple with at most one child.
+        int bestSize = baseSize;
+        long long bestWays = baseWays;
+
+        int k = (int)children.size();
+        if (k > 0) {
+            vector<long long> pref(k + 1, 1), suf(k + 1, 1);
+            for (int i = 0; i < k; i++) {
+                pref[i + 1] = (pref[i] * ways0[children[i]]) % MOD;
+            }
+            for (int i = k - 1; i >= 0; i--) {
+                suf[i] = (suf[i + 1] * ways0[children[i]]) % MOD;
+            }
+
+            for (int i = 0; i < k; i++) {
+                int u = children[i];
+                long long s = c[v] + c[u];
+                if (!isPowerOfTwo(s)) continue;
+
+                // Choose edge (v,u): gain +1, and child u switches dp0->dp1.
+                int candSize = baseSize + 1 + dp1[u] - dp0[u];
+
+                long long waysOther = (pref[i] * suf[i + 1]) % MOD;
+                long long candWays = (waysOther * ways1[u]) % MOD;
+
+                if (candSize > bestSize) {
+                    bestSize = candSize;
+                    bestWays = candWays;
+                } else if (candSize == bestSize) {
+                    bestWays += candWays;
+                    if (bestWays >= MOD) bestWays -= MOD;
+                }
+            }
+        }
+
+        dp0[v] = bestSize;
+        ways0[v] = bestWays;
+    }
+
+    cout << dp0[1] << " " << (ways0[1] % MOD) << "\n";
+    return 0;
+}
+```

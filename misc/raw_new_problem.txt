@@ -1,0 +1,247 @@
+## Problem: The Archivist’s Resonant Corridors
+
+The Old Archive is a network of **n chambers** connected by **n−1 corridors**, forming a **tree**.
+
+Each chamber `i` contains one fragment with a positive integer **resonance** `r_i`.
+
+The archivist may install **two-slot capsules** only **along corridors**. Installing a capsule on corridor `(u, v)` consumes both fragments in chambers `u` and `v`, so each chamber can be used in **at most one** capsule.
+
+A corridor capsule is **valid** iff:
+
+\[
+r_u + r_v \text{ is a power of two } (1,2,4,8,\dots)
+\]
+
+Your tasks:
+1. Compute the **maximum** number of valid capsules that can be installed simultaneously.
+2. Compute the **number of different optimal installation plans**, i.e., the number of different **matchings (sets of corridors)** achieving that maximum, **modulo** \(10^9+7\).
+
+Two plans are different if they choose different sets of corridors.
+
+---
+
+### Input Format
+- First line: integer `n` \((1 \le n \le 2\cdot 10^5)\)
+- Second line: `n` integers `r1 r2 ... rn` \((1 \le r_i \le 10^9)\)
+- Next `n−1` lines: two integers `u v` — an undirected corridor between `u` and `v`
+
+It is guaranteed the graph is a tree.
+
+---
+
+### Output Format
+Print two integers:
+- `M` — the maximum number of valid capsules
+- `W` — the number of optimal plans modulo \(10^9+7\)
+
+---
+
+## Editorial
+
+This is a **maximum matching in a tree** (choose edges with no shared endpoints), but only edges whose endpoint resonances sum to a power of two are allowed. We also must **count** maximum matchings.
+
+### 1) Rooted tree DP states
+
+Root the tree at node `1`. For each node `v`, define:
+
+- `dp0[v]`: maximum capsules inside the subtree of `v` **given that `v` is NOT matched to its parent**.
+- `dp1[v]`: maximum capsules inside the subtree of `v` **given that `v` IS matched to its parent**.
+
+And the number of ways to achieve those maxima:
+
+- `ways0[v]`: number of matchings in `v`’s subtree achieving `dp0[v]` (mod MOD)
+- `ways1[v]`: number of matchings in `v`’s subtree achieving `dp1[v]` (mod MOD)
+
+Important: `dp1[v]`/`ways1[v]` do **not** count the edge to the parent; that edge is counted at the parent when chosen.
+
+Let the children of `v` (in the rooted tree) be `c1..ck`.
+
+### 2) Transition for `dp1[v]` (v matched to parent)
+
+Then `v` cannot match any child, so each child `ci` must be in state `0`:
+
+\[
+dp1[v] = \sum_i dp0[ci]
+\]
+\[
+ways1[v] = \prod_i ways0[ci] \pmod{MOD}
+\]
+
+### 3) Transition for `dp0[v]` (v not matched to parent)
+
+Let:
+
+- `base = Σ dp0[ci]`
+- `baseWays = Π ways0[ci]`
+
+Option A: `v` matches no child:
+- size `= base`
+- ways `= baseWays`
+
+Option B: `v` matches exactly one child `u` (since a matching can use at most one edge incident to `v`), and the edge `(v,u)` must be valid:
+
+Validity test: let `s = r_v + r_u`. It is valid iff `s` is a power of two:
+- `s > 0` and `(s & (s-1)) == 0`.
+
+If `(v,u)` is chosen:
+- we gain `+1` capsule for edge `(v,u)`
+- child `u` must be in state `1` (matched to its parent `v`) instead of state `0`
+
+So the size becomes:
+\[
+base + 1 + dp1[u] - dp0[u]
+\]
+
+Ways become:
+\[
+ways1[u] \cdot \prod_{c \ne u} ways0[c]
+\]
+
+We take the maximum size over Option A and all valid Option B choices, and sum the ways of all choices achieving that maximum.
+
+### 4) Efficient computation of \(\prod_{c \ne u} ways0[c]\)
+
+For each node `v`, build prefix and suffix products over its children list:
+
+- `pref[i] = ways0[c0] * ... * ways0[c(i-1)]`
+- `suf[i] = ways0[ci] * ... * ways0[c(k-1)]`
+
+Then product excluding child `i` is:
+\[
+pref[i] \cdot suf[i+1]
+\]
+
+Total size of all children lists is `n−1`, so total DP time is **O(n)**.
+
+### 5) Final answer
+Root has no parent, so the overall optimum is:
+- `M = dp0[1]`
+- `W = ways0[1]`
+
+### 6) Correctness sketch
+
+- `dp1[v]` is forced: if `v` is already matched to its parent, it cannot match any child; the best independent choices are `dp0` on children.
+- For `dp0[v]`, in any matching `v` can either match **no child** or **exactly one child**. Enumerating those cases covers all valid matchings; combining optimal substructures on children yields the optimum.
+- Counting: subtrees are independent once the decision about `(v,u)` is fixed, so ways multiply; different choices of the matched child give different matchings, so ways add when sizes tie.
+
+---
+
+## Reference Implementation (C++17)
+
+```cpp
+#include <bits/stdc++.h>
+using namespace std;
+
+static const long long MOD = 1000000007LL;
+
+static inline bool isPowerOfTwo(long long x) {
+    return x > 0 && (x & (x - 1)) == 0;
+}
+
+int main() {
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+
+    int n;
+    cin >> n;
+    vector<long long> r(n + 1);
+    for (int i = 1; i <= n; i++) cin >> r[i];
+
+    vector<vector<int>> adj(n + 1);
+    for (int i = 0; i < n - 1; i++) {
+        int u, v;
+        cin >> u >> v;
+        adj[u].push_back(v);
+        adj[v].push_back(u);
+    }
+
+    // Build rooted tree at 1 using iterative DFS:
+    // parent[] ensures each node is discovered from its parent (tree guarantees uniqueness).
+    vector<int> parent(n + 1, 0);
+    vector<int> order;
+    order.reserve(n);
+
+    stack<int> st;
+    st.push(1);
+    parent[1] = -1;
+
+    while (!st.empty()) {
+        int v = st.top();
+        st.pop();
+        order.push_back(v);
+        for (int u : adj[v]) {
+            if (u == parent[v]) continue;
+            parent[u] = v;
+            st.push(u);
+        }
+    }
+
+    // DP arrays
+    vector<int> dp0(n + 1, 0), dp1(n + 1, 0);
+    vector<long long> ways0(n + 1, 1), ways1(n + 1, 1);
+
+    // Postorder processing: reverse of discovery order (parent appears before children in order)
+    for (int idx = (int)order.size() - 1; idx >= 0; idx--) {
+        int v = order[idx];
+
+        // Gather children of v
+        vector<int> children;
+        children.reserve(adj[v].size());
+        for (int u : adj[v]) {
+            if (parent[u] == v) children.push_back(u);
+        }
+
+        int baseSize = 0;
+        long long baseWays = 1;
+        for (int u : children) {
+            baseSize += dp0[u];
+            baseWays = (baseWays * ways0[u]) % MOD;
+        }
+
+        // State 1: v is matched to its parent => cannot match children
+        dp1[v] = baseSize;
+        ways1[v] = baseWays;
+
+        // State 0: v is not matched to parent => may match at most one child
+        int bestSize = baseSize;
+        long long bestWays = baseWays;
+
+        int k = (int)children.size();
+        if (k > 0) {
+            vector<long long> pref(k + 1, 1), suf(k + 1, 1);
+            for (int i = 0; i < k; i++) {
+                pref[i + 1] = (pref[i] * ways0[children[i]]) % MOD;
+            }
+            for (int i = k - 1; i >= 0; i--) {
+                suf[i] = (suf[i + 1] * ways0[children[i]]) % MOD;
+            }
+
+            for (int i = 0; i < k; i++) {
+                int u = children[i];
+                long long s = r[v] + r[u];
+                if (!isPowerOfTwo(s)) continue;
+
+                // Match v-u: replace dp0[u] by dp1[u] and add 1 for edge (v,u)
+                int candSize = baseSize + 1 + dp1[u] - dp0[u];
+
+                long long otherWays = (pref[i] * suf[i + 1]) % MOD;
+                long long candWays = (otherWays * ways1[u]) % MOD;
+
+                if (candSize > bestSize) {
+                    bestSize = candSize;
+                    bestWays = candWays;
+                } else if (candSize == bestSize) {
+                    bestWays += candWays;
+                    if (bestWays >= MOD) bestWays -= MOD;
+                }
+            }
+        }
+
+        dp0[v] = bestSize;
+        ways0[v] = bestWays;
+    }
+
+    cout << dp0[1] << " " << (ways0[1] % MOD) << "\n";
+    return 0;
+}
+```

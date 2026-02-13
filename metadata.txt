@@ -1,0 +1,9 @@
+# Metadata
+**Category:** - Coding
+**Topic:** - Competitive Programming
+**Subtopic:** - ["Dynamic Programming", "Trees and Tries", "Graph Algorithms", "Algorithm Complexity and Big O Notation"]
+**Difficulty:** - Hard
+**Languages:** - C++
+**Number of Approaches:** - 4, ($O(2^n \cdot n)$ -> $O(n^3)$ -> $O(n^2)$ -> $O(n)$)
+**Number of Chains:** - 7
+**Model-Breaking:** - True

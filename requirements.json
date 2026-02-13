@@ -1,0 +1,15 @@
+{
+  "original": "https://www.codeforces.com/problemset/problem/702/B",
+  "title": "Binary Tree Couplers",
+  "tags": [
+    "Dynamic Programming",
+    "Trees and Tries",
+    "Graph Algorithms",
+    "Algorithm Complexity and Big O Notation"
+  ],
+  "model_breaking": true,
+  "time": 1,
+  "space": 32,
+  "new_colab_link": "https://colab.research.google.com/drive/1XVIRWNYbvvewjjIuZz55e8OV_NjoL1Oe",
+  "github_link": "https://github.com/MSFT-Codeforces/binary_tree_couplers"
+}
